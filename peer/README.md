@@ -1,6 +1,6 @@
 # Nicholas PR Review
 
-Install Nicholas's private, report-only pull-request review workflow into Codex or Claude Code. The skill requires authenticated GitHub access and Linear's read-only MCP server, checks that its release is current before every review, and never writes to the reviewed repository or publishes a GitHub review.
+Install Nicholas's private, report-only pull-request review workflow into Codex or Claude Code. The skill requires authenticated GitHub access and a verified Linear issue, checks that its release is current before every review, and never writes to the reviewed repository or publishes a GitHub review.
 
 ## Install
 
@@ -10,7 +10,7 @@ Most peers need one command:
 /bin/bash <(curl -fsSL https://raw.githubusercontent.com/nickfarm27/codex-pr-reviewer/main/peer/install) --host auto
 ```
 
-The bootstrapper downloads and verifies the latest peer release, installs it at user scope, configures the namespaced read-only Linear MCP server, starts OAuth only when adding that server, and runs diagnostics. Existing Linear connectors keep their current permissions. Use `--host codex` or `--host claude` for one client.
+The bootstrapper downloads and verifies the latest peer release, installs it at user scope, and runs diagnostics. Codex uses the Linear plugin. Claude Code configures a read-only Linear MCP server and starts OAuth when adding it. Existing Linear connectors keep their current permissions. Use `--host codex` or `--host claude` for one client.
 
 There are three supported installation levels:
 
@@ -49,16 +49,11 @@ For another harness that supports the Agent Skills `SKILL.md` format, pass its u
 ~/.local/share/codex-pr-reviewer/peer/setup --host custom --skills-dir /path/to/agent/skills
 ```
 
-This installs the portable core only. The harness must be able to run local shell commands, inspect Git/GitHub, and connect to remote MCP servers; otherwise the required preflight stops the review.
+This installs the portable core only. The harness must be able to run local shell commands, inspect Git/GitHub, and use the Linear plugin or connect to a remote MCP server; otherwise the required preflight stops the review.
 
-Connect Linear if setup reports that it is missing:
+In Codex, connect the Linear plugin to each workspace you review. A direct issue URL selects the workspace. The reviewer verifies the issue there and uses that account for all related reads. If two workspaces match a bare issue key, provide the issue URL.
 
-```sh
-codex mcp add nickfarm27-linear-readonly --url https://mcp.linear.app/mcp/readonly
-claude mcp add --scope user --transport http nickfarm27-linear-readonly https://mcp.linear.app/mcp/readonly
-```
-
-Complete the OAuth flow in the relevant client. Codex starts it automatically from `mcp add`; Claude uses `claude mcp login nickfarm27-linear-readonly`. The skill uses only this namespaced read-only server and proves access by reading the related Linear issue before it begins a review.
+The plugin retains its normal permissions. The skill limits itself to read tools. For a server-enforced read-only connection, use the [read-only MCP fallback](SETUP.md#4-connect-linear) without the plugin. Claude Code uses this fallback by default.
 
 Or install from a GitHub Release:
 

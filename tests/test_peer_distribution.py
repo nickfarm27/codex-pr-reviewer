@@ -86,20 +86,26 @@ class PeerDistributionTests(unittest.TestCase):
         self.assertIsNotNone(skill_version)
         self.assertEqual(skill_version.group(1), version)
 
-    def test_skill_is_bound_to_the_namespaced_readonly_linear_server(self) -> None:
+    def test_codex_uses_the_linear_plugin_and_keeps_reads_in_one_workspace(self) -> None:
+        skill = (SKILL / "SKILL.md").read_text()
+        self.assertIn("mcp__codex_apps__linear_get_workspace", skill)
+        self.assertIn("mcp__codex_apps__linear_get_issue", skill)
+        self.assertIn("same `link_id`", skill)
+        self.assertIn("multiple workspaces", skill)
+        self.assertIn("Never call a Linear write tool", skill)
+        self.assertNotIn("nickfarm27-linear-readonly", (SKILL / "agents" / "openai.yaml").read_text())
+        self.assertNotIn("mcpServers", json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text()))
+
+    def test_readonly_mcp_remains_a_fallback(self) -> None:
         server_name = "nickfarm27-linear-readonly"
         readonly_url = "https://mcp.linear.app/mcp/readonly"
         mcp = json.loads((PLUGIN / ".mcp.json").read_text())
-        openai_metadata = (SKILL / "agents" / "openai.yaml").read_text()
-        skill_text = (SKILL / "SKILL.md").read_text()
-
+        skill = (SKILL / "SKILL.md").read_text()
         self.assertEqual(list(mcp["mcpServers"]), [server_name])
         self.assertEqual(mcp["mcpServers"][server_name]["url"], readonly_url)
-        self.assertIn(f'value: "{server_name}"', openai_metadata)
-        self.assertIn(f'url: "{readonly_url}"', openai_metadata)
-        self.assertIn(f"MCP server named `{server_name}`", skill_text)
-        self.assertIn("Never substitute any other Linear connector", skill_text)
-        self.assertIn("For compatibility with release `0.2.0`", skill_text)
+        self.assertIn(server_name, skill)
+        self.assertIn(readonly_url, skill)
+        self.assertIn("Never substitute a write-capable MCP server", skill)
 
     def test_setup_is_idempotent_and_uninstall_removes_only_owned_link(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -230,8 +236,8 @@ class PeerDistributionTests(unittest.TestCase):
                 "exit 1\n"
             )
             fake_gh.chmod(0o755)
-            fake_codex = fake_bin / "codex"
-            fake_codex.write_text(
+            fake_claude = fake_bin / "claude"
+            fake_claude.write_text(
                 "#!/bin/sh\n"
                 "if [ \"$1\" = mcp ] && [ \"$2\" = get ] && [ \"$3\" = linear ]; then\n"
                 "  printf 'url: https://mcp.linear.app/mcp/readonly\\n'\n"
@@ -239,15 +245,15 @@ class PeerDistributionTests(unittest.TestCase):
                 "fi\n"
                 "exit 1\n"
             )
-            fake_codex.chmod(0o755)
+            fake_claude.chmod(0o755)
             env = {
                 "PATH": f"{fake_bin}:{os.environ['PATH']}",
-                "NICKFARM27_PR_REVIEW_CODEX_SKILLS_DIR": str(skills_dir),
+                "NICKFARM27_PR_REVIEW_CLAUDE_SKILLS_DIR": str(skills_dir),
             }
             self.run_script(
                 PEER / "setup",
                 "--host",
-                "codex",
+                "claude",
                 "--skip-doctor",
                 env=env,
             )
@@ -255,7 +261,7 @@ class PeerDistributionTests(unittest.TestCase):
             result = self.run_script(
                 PEER / "bin" / "doctor",
                 "--host",
-                "codex",
+                "claude",
                 "--offline",
                 env=env,
             )
@@ -327,7 +333,7 @@ class PeerDistributionTests(unittest.TestCase):
             self.assertEqual(stale.returncode, 10)
             self.assertIn(f"Run '{PEER.resolve() / 'upgrade'}'", stale.stderr)
 
-    def test_bootstrap_installs_configures_and_verifies_latest_release(self) -> None:
+    def test_codex_bootstrap_uses_plugin_without_adding_an_mcp_server(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             release_dir = root / "release"
@@ -358,24 +364,7 @@ class PeerDistributionTests(unittest.TestCase):
             fake_gh.chmod(0o755)
 
             fake_codex = fake_bin / "codex"
-            fake_codex.write_text(
-                "#!/bin/sh\n"
-                "printf '%s\\n' \"$*\" >> \"$FAKE_AGENT_STATE/calls\"\n"
-                "if [ \"$1\" = mcp ] && [ \"$2\" = get ]; then\n"
-                "  [ \"$3\" = nickfarm27-linear-readonly ] || exit 1\n"
-                "  [ -f \"$FAKE_AGENT_STATE/nickfarm27-linear-readonly\" ] || exit 1\n"
-                "  printf 'url: https://mcp.linear.app/mcp/readonly\\n'\n"
-                "  exit 0\n"
-                "fi\n"
-                "if [ \"$1\" = mcp ] && [ \"$2\" = add ]; then\n"
-                "  [ \"$3\" = nickfarm27-linear-readonly ] || exit 1\n"
-                "  touch \"$FAKE_AGENT_STATE/nickfarm27-linear-readonly\"\n"
-                "  touch \"$FAKE_AGENT_STATE/automatic-login\"\n"
-                "  exit 0\n"
-                "fi\n"
-                "if [ \"$1\" = mcp ] && [ \"$2\" = login ]; then touch \"$FAKE_AGENT_STATE/explicit-login\"; exit 0; fi\n"
-                "exit 1\n"
-            )
+            fake_codex.write_text("#!/bin/sh\ntouch \"$FAKE_AGENT_STATE/called\"\nexit 1\n")
             fake_codex.chmod(0o755)
 
             version = (PLUGIN / "VERSION").read_text().strip()
@@ -418,17 +407,10 @@ class PeerDistributionTests(unittest.TestCase):
                 / "skills"
                 / "nickfarm27-pr-review",
             )
-            self.assertTrue((agent_state / "nickfarm27-linear-readonly").is_file())
-            self.assertTrue((agent_state / "automatic-login").is_file())
-            self.assertFalse((agent_state / "explicit-login").exists())
-            calls = (agent_state / "calls").read_text().splitlines()
-            add_calls = [call for call in calls if call.startswith("mcp add ")]
-            login_calls = [call for call in calls if call.startswith("mcp login ")]
-            self.assertEqual(len(add_calls), 1)
-            self.assertEqual(login_calls, [])
-            self.assertIn("is ready", first.stdout)
+            self.assertFalse((agent_state / "called").exists())
+            self.assertIn("Linear plugin", first.stdout)
+            self.assertNotIn("mcp add", first.stdout)
             self.assertIn(f"{version} is already downloaded", second.stdout)
-            self.assertIn("leaving its OAuth state unchanged", second.stdout)
 
     def test_bootstrap_logs_in_to_new_claude_server_once(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -507,7 +489,7 @@ class PeerDistributionTests(unittest.TestCase):
             self.assertEqual(len([call for call in calls if call.startswith("mcp login ")]), 1)
             self.assertIn("leaving its OAuth state unchanged", second.stdout)
 
-    def test_skip_oauth_defers_codex_mcp_add(self) -> None:
+    def test_skip_oauth_works_with_the_codex_linear_plugin(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             release_dir = root / "release"
@@ -562,11 +544,9 @@ class PeerDistributionTests(unittest.TestCase):
                 },
             )
 
-            calls = (agent_state / "calls").read_text().splitlines()
-            self.assertEqual(len([call for call in calls if call.startswith("mcp add ")]), 0)
-            self.assertEqual(len([call for call in calls if call.startswith("mcp login ")]), 0)
-            self.assertIn("Linear setup deferred", result.stdout)
-            self.assertIn("Linear OAuth is still required", result.stdout)
+            self.assertFalse((agent_state / "calls").exists())
+            self.assertIn("Linear plugin", result.stdout)
+            self.assertNotIn("Linear OAuth is still required", result.stdout)
 
     def test_bootstrap_custom_host_prints_the_readonly_endpoint(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

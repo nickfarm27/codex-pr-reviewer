@@ -49,6 +49,10 @@ check_link() {
 
 check_linear() {
   client="$1"
+  if [ "$client" = codex ]; then
+    note "Codex checks the Linear plugin workspace and issue at review time."
+    return
+  fi
   command -v "$client" >/dev/null 2>&1 || {
     fail "$client is required for this installation"
     return
@@ -92,7 +96,6 @@ case "$HOST" in
 esac
 [ "$checked_links" -eq 1 ] || fail "No installed Nicholas PR Review skill link was found"
 
-note "The skill uses only '$LINEAR_SERVER'; other Linear connections keep their existing access."
 note "Linear authentication is finally verified at invocation by reading the related issue."
 
 if [ "$CHECK_REMOTE" -eq 1 ]; then

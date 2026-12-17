@@ -10,11 +10,11 @@ You need Codex, Claude Code, or another Agent Skills-compatible client, plus cur
 brew install git gh
 ```
 
-You also need access to the GitHub repositories being reviewed and the Linear workspace containing their related issues. The installer can start both login flows, but you must approve access interactively.
+You also need access to the GitHub repositories being reviewed and the Linear workspace containing their related issues. Connect the Linear plugin inside Codex. The Claude Code installer can start Linear OAuth.
 
 ## Level 1 — one-command installation
 
-This is the recommended path for most peers. It detects Codex and Claude Code, downloads the latest `peer-v*` release, verifies its SHA-256 checksum, installs the skill, configures Linear's read-only MCP endpoint under the namespaced server `nickfarm27-linear-readonly`, starts required OAuth once, and runs diagnostics. Existing Linear connections—including write-capable ones—remain separate and unchanged.
+The installer detects Codex and Claude Code, downloads the latest `peer-v*` release, verifies its SHA-256 checksum, installs the skill and runs diagnostics. For Claude Code it also configures the read-only Linear MCP server. Existing Linear connections keep their permissions.
 
 ```sh
 /bin/bash <(curl -fsSL https://raw.githubusercontent.com/nickfarm27/codex-pr-reviewer/main/peer/install) --host auto
@@ -22,7 +22,7 @@ This is the recommended path for most peers. It detects Codex and Claude Code, d
 
 Use `--host codex` or `--host claude` to configure only one agent. The installer is safe to rerun and refuses to replace unrelated files, directories, skill links, or MCP configurations.
 
-If the machine cannot open interactive OAuth during installation, add `--skip-oauth`, then run the printed setup or login command later. Codex defers the whole MCP-add step in this mode because current Codex versions automatically start OAuth from `mcp add`.
+If the machine cannot open interactive OAuth during installation, add `--skip-oauth`, then run the printed setup or login command later. Codex setup does not add a Linear server or trigger Linear OAuth.
 
 ## Level 2 — ask your agent to install it
 
@@ -87,7 +87,11 @@ For another Agent Skills-compatible client, provide its user-level skill directo
 
 ### 4. Connect Linear
 
-For Codex:
+In Codex, connect the standard Linear plugin to the relevant workspaces. The reviewer matches the workspace URL, checks the linked issue, and uses that connection for all related reads. Include a direct issue link to disambiguate a key that exists in more than one workspace. The installer cannot inspect the plugin accounts, so access is verified when you invoke the skill.
+
+The plugin can write. NPR's instructions allow only specific reads. If you require read-only permissions at the server, use a client without the plugin and configure the fallback below.
+
+For Codex without the plugin:
 
 ```sh
 codex mcp add nickfarm27-linear-readonly --url https://mcp.linear.app/mcp/readonly
@@ -102,7 +106,7 @@ claude mcp login nickfarm27-linear-readonly
 
 Codex starts OAuth as part of `mcp add`; do not run a second login command. The native Claude plugin already declares this read-only server; approve its OAuth prompt when Claude first connects. For another client, add the same namespaced server and URL at user scope and complete OAuth.
 
-The unique server name is intentional. It prevents installation from replacing an existing `linear` server and gives the skill an unambiguous read-only connection. Existing full-access Linear connectors retain their original permissions, but this review skill must not use them.
+The fallback does not replace any existing `linear` connection. Only the exact read-only MCP endpoint is accepted as a fallback.
 
 ### 5. Verify the installation
 
@@ -168,7 +172,7 @@ Reload the agent after an update.
 
 - **A prerequisite is missing:** install the command named by the bootstrapper, then rerun the same command.
 - **GitHub cannot be read:** run `gh auth login` and confirm access with `gh auth status`.
-- **Linear is unavailable:** run `mcp get nickfarm27-linear-readonly` for the relevant client, complete the printed setup or login command, and confirm that the URL is `https://mcp.linear.app/mcp/readonly`.
+- **Linear is unavailable:** in Codex, check the plugin connection for the workspace in the issue URL. For the read-only fallback, run `mcp get nickfarm27-linear-readonly` for the relevant client, complete the printed setup or login command, and confirm that the URL is `https://mcp.linear.app/mcp/readonly`.
 - **No Linear issue can be identified:** link the issue in the pull-request title or description, or provide it when invoking the skill.
 - **An existing skill blocks setup:** installation never overwrites another entry. Inspect and remove or rename the conflicting `nickfarm27-pr-review` entry only when you know it is safe.
-- **An existing MCP server named `linear` uses another URL:** the bootstrapper deliberately stops instead of replacing it. Resolve that configuration manually.
+- **An existing Claude Code MCP server named `nickfarm27-linear-readonly` uses another URL:** the bootstrapper stops to preserve that connection. Resolve that configuration manually.

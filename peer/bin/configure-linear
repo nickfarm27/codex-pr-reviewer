@@ -15,7 +15,11 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$HOST" in
-  codex|claude) ;;
+  codex)
+    echo "Codex uses the Linear plugin. Connect the workspace containing the linked issue."
+    exit 0
+    ;;
+  claude) ;;
   *) echo "--host must be codex or claude" >&2; exit 2 ;;
 esac
 command -v "$HOST" >/dev/null 2>&1 || {
@@ -37,17 +41,6 @@ fi
 interactive=0
 if [ -t 0 ] || [ "${NICKFARM27_PR_REVIEW_INTERACTIVE:-0}" = "1" ]; then
   interactive=1
-fi
-
-if [ "$HOST" = "codex" ]; then
-  if [ "$SKIP_OAUTH" -eq 1 ] || [ "$interactive" -eq 0 ]; then
-    echo "codex: Linear setup deferred because 'codex mcp add' starts OAuth automatically."
-    echo "Run: codex mcp add $LINEAR_SERVER --url $LINEAR_URL"
-    exit 10
-  fi
-  echo "codex: adding the namespaced read-only Linear MCP; Codex will start its single OAuth flow."
-  codex mcp add "$LINEAR_SERVER" --url "$LINEAR_URL"
-  exit 0
 fi
 
 claude mcp add --scope user --transport http "$LINEAR_SERVER" "$LINEAR_URL"

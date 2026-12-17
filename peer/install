@@ -13,8 +13,7 @@ Defaults:
   --install-dir ~/.local/share/nickfarm27-pr-review
 
 Use --host custom with --skills-dir for another Agent Skills-compatible client.
---skip-oauth avoids interactive Linear login. Claude is configured for later login;
-Codex MCP setup is deferred because current Codex versions authenticate during add.
+--skip-oauth defers Linear login in Claude Code. Codex uses the Linear plugin.
 EOF
 }
 

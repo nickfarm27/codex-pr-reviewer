@@ -114,10 +114,14 @@ fi
 
 echo ""
 echo "Installed for: $INSTALLED_HOSTS"
-echo "The review requires GitHub CLI authentication and Linear read-only MCP access."
-echo "Codex Linear setup: codex mcp add nickfarm27-linear-readonly --url https://mcp.linear.app/mcp/readonly"
-echo "Claude Linear setup: claude mcp add --scope user --transport http nickfarm27-linear-readonly https://mcp.linear.app/mcp/readonly"
-echo "Complete the client's OAuth flow before invoking the skill."
+echo "The review requires GitHub CLI authentication and read access to the linked Linear issue."
+if [[ ",$INSTALLED_HOSTS," == *,codex,* ]]; then
+  echo "Codex uses the Linear plugin. Connect the workspace that owns the linked issue."
+fi
+if [[ ",$INSTALLED_HOSTS," == *,claude,* ]]; then
+  echo "Claude Linear setup: claude mcp add --scope user --transport http nickfarm27-linear-readonly https://mcp.linear.app/mcp/readonly"
+fi
+echo "Complete the relevant connection before invoking the skill."
 
 if [ "$RUN_DOCTOR" -eq 1 ]; then
   if [ "$HOST" = "custom" ]; then
